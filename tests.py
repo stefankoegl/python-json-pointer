@@ -1096,6 +1096,43 @@ class VerboseExceptionsTests(unittest.TestCase):
             self.assertNotIn(repr(doc), str(e))
             self.assertIn('bar', str(e))
 
+    def test_verbose_exception_truncates_large_doc(self):
+        doc = {str(i): i for i in range(2000)}
+        try:
+            resolve_pointer(doc, '/bar')
+            self.fail('Expected JsonPointerException')
+        except JsonPointerException as e:
+            message = str(e)
+
+        self.assertLess(len(message), 400)
+        self.assertIn('characters truncated', message)
+        self.assertIn('bar', message)
+
+    def test_verbose_exception_deeply_nested_doc(self):
+        # repr() of a document nested this deeply exhausts the recursion
+        # limit, so the message must fall back to the document type instead
+        # of raising RecursionError in place of JsonPointerException.
+        doc = {}
+        node = doc
+        for _ in range(3000):
+            child = {}
+            node['n'] = child
+            node = child
+
+        try:
+            resolve_pointer(doc, '/bar')
+            self.fail('Expected JsonPointerException')
+        except JsonPointerException as e:
+            self.assertIn('bar', str(e))
+
+    def test_small_doc_still_reported_in_full(self):
+        doc = {'foo': {'bar': [1, 2]}}
+        try:
+            resolve_pointer(doc, '/nope')
+            self.fail('Expected JsonPointerException')
+        except JsonPointerException as e:
+            self.assertIn(repr(doc), str(e))
+
 
 class DocExampleTests(unittest.TestCase):
     """ Runs the shell examples from the documentation """
