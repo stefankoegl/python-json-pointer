@@ -13,6 +13,7 @@ import tempfile
 import textwrap
 import unittest
 from collections import defaultdict
+from collections.abc import Mapping
 from contextlib import redirect_stderr, redirect_stdout
 from unittest import mock
 
@@ -1124,6 +1125,40 @@ class VerboseExceptionsTests(unittest.TestCase):
             self.fail('Expected JsonPointerException')
         except JsonPointerException as e:
             self.assertIn('bar', str(e))
+
+    def test_verbose_exception_survives_repr_failure(self):
+        # repr() of a custom Mapping is caller-supplied code and can raise
+        # something other than RecursionError. That must not replace
+        # JsonPointerException, or `except JsonPointerException` and
+        # resolve(default=...) both silently stop working.
+        class ExplodingMapping(Mapping):
+
+            def __getitem__(self, key):
+                raise KeyError(key)
+
+            def __iter__(self):
+                return iter(())
+
+            def __len__(self):
+                return 0
+
+            def __repr__(self):
+                raise ValueError('boom')
+
+        doc = ExplodingMapping()
+
+        try:
+            resolve_pointer(doc, '/bar')
+            self.fail('Expected JsonPointerException')
+        except JsonPointerException as e:
+            message = str(e)
+
+        self.assertIn('bar', message)
+        self.assertIn('ValueError', message)
+        self.assertNotIn('boom', message)
+
+        # The missing member is still a missing member: default= must apply.
+        self.assertEqual(resolve_pointer(doc, '/bar', 'fallback'), 'fallback')
 
     def test_small_doc_still_reported_in_full(self):
         doc = {'foo': {'bar': [1, 2]}}

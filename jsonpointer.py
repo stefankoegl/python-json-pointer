@@ -60,13 +60,20 @@ MAX_VERBOSE_DOC_LENGTH = 256
 def _format_document(doc, limit=MAX_VERBOSE_DOC_LENGTH):
     """Returns repr(doc), truncated to limit characters.
 
-    Never raises: a document nested deeply enough to exhaust the recursion
-    limit while being repr-ed is reported by type instead of by content.
+    Never raises: repr() is caller-supplied code for custom Mapping types, so
+    it can raise anything at all. A document nested deeply enough to exhaust
+    the recursion limit while being repr-ed is reported by type instead of by
+    content, and any other repr() failure is reported by exception type, so a
+    failed lookup always surfaces as JsonPointerException (which `except
+    JsonPointerException` and `resolve(default=...)` both depend on).
     """
     try:
         text = repr(doc)
     except RecursionError:
         return '<%s: nested too deeply to render>' % (type(doc).__name__,)
+    except Exception as exc:
+        return '<%s: repr failed (%s)>' % (type(doc).__name__,
+                                           type(exc).__name__)
 
     if len(text) > limit:
         return '%s... (%d characters truncated)' % (text[:limit],
