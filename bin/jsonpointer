@@ -39,8 +39,7 @@ def main():
         ok = resolve_files()
         # Flush here so that a closed pipe is reported below and not as an
         # ignored exception when the interpreter flushes stdout at exit.
-        if sys.stdout is not None:
-            sys.stdout.flush()
+        stdout_ok = flush_stdout()
     except KeyboardInterrupt:
         flush_stdout()
         # Conventional status for termination by SIGINT (128 + 2)
@@ -48,7 +47,7 @@ def main():
     except BrokenPipeError:
         # The reader went away (e.g. `jsonpointer ... | head`). Use the
         # conventional status for termination by SIGPIPE (128 + 13).
-        discard_stdout()
+        discard(sys.stdout)
         sys.exit(141)
     except BaseException as e:
         # Keep the status and message of e.g. a usage error for a later
@@ -57,14 +56,16 @@ def main():
             sys.exit(141)
         raise
 
+    if not stdout_ok:
+        sys.exit(141)
     if not ok:
         sys.exit(1)
 
 
-def discard_stdout():
-    """ Point stdout at devnull so the flush at interpreter exit can't fail """
+def discard(stream):
+    """ Point stream at devnull so the flush at interpreter exit can't fail """
     devnull = os.open(os.devnull, os.O_WRONLY)
-    os.dup2(devnull, sys.stdout.fileno())
+    os.dup2(devnull, stream.fileno())
 
 
 def flush_stdout():
@@ -74,11 +75,21 @@ def flush_stdout():
     try:
         sys.stdout.flush()
     except BrokenPipeError:
-        discard_stdout()
+        discard(sys.stdout)
         return False
     except OSError:
         pass  # left to the interpreter's report at exit
     return True
+
+
+def print_error(message):
+    """ Print message to stderr, ignoring a closed stderr pipe like argparse
+
+    Otherwise its BrokenPipeError would be taken for a closed stdout. """
+    try:
+        print(message, file=sys.stderr)
+    except BrokenPipeError:
+        discard(sys.stderr)
 
 
 def open_input(name):
@@ -160,8 +171,7 @@ def resolve_files():
         except (json.JSONDecodeError, UnicodeDecodeError) as e:
             if not args.continue_on_error:
                 raise
-            print('Could not parse JSON in %r: %s' % (name, e),
-                  file=sys.stderr)
+            print_error('Could not parse JSON in %r: %s' % (name, e))
             ok = False
             continue
         finally:
@@ -175,7 +185,7 @@ def resolve_files():
                     "'-' does not reference an existing array element")
             print(json.dumps(result, indent=args.indent))
         except jsonpointer.JsonPointerException as e:
-            print('Could not resolve pointer: %s' % str(e), file=sys.stderr)
+            print_error('Could not resolve pointer: %s' % str(e))
             ok = False
 
     return ok

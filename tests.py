@@ -876,6 +876,40 @@ class CommandLineTests(unittest.TestCase):
         self.assertEqual(proc.stderr, '')
         self.assertEqual(proc.returncode, 141)
 
+    @unittest.skipUnless(os.path.exists('/dev/full'), 'Needs /dev/full')
+    def test_full_stdout(self):
+        # Other write errors are reported by the interpreter as before,
+        # without an additional traceback
+        env = dict(os.environ, PYTHONPATH=self.ROOT, PYTHONUTF8='1')
+        env.pop('PYTHONUNBUFFERED', None)
+        with open('/dev/full', 'w') as full:
+            proc = subprocess.run([sys.executable, self.SCRIPT, '/a', 'a.json'],
+                                  cwd=self.dir, env=env, stdout=full,
+                                  stderr=subprocess.PIPE, encoding='utf-8')
+        self.assertIn('No space left on device', proc.stderr)
+        self.assertNotIn('Traceback', proc.stderr)
+        self.assertEqual(proc.returncode, 120)
+
+    @unittest.skipIf(sys.platform == 'win32',
+                     'Windows reports a closed pipe as EINVAL, not EPIPE')
+    def test_closed_stderr_pipe(self):
+        # A closed stderr is not a closed stdout: results are still written
+        self._write('one.json', '{"a": 1}')
+        self._write('none.json', '{"b": 1}')
+        read_fd, write_fd = os.pipe()
+        os.close(read_fd)
+        try:
+            env = dict(os.environ, PYTHONPATH=self.ROOT, PYTHONUTF8='1')
+            env.pop('PYTHONUNBUFFERED', None)
+            proc = subprocess.run([sys.executable, self.SCRIPT, '/a',
+                                   'one.json', 'none.json', 'one.json'],
+                                  cwd=self.dir, env=env, stdout=subprocess.PIPE,
+                                  stderr=write_fd, encoding='utf-8')
+        finally:
+            os.close(write_fd)
+        self.assertEqual(proc.stdout, '1\n1\n')
+        self.assertEqual(proc.returncode, 1)
+
     @unittest.skipIf(sys.platform == 'win32', 'Needs os.close() in the child')
     def test_closed_stdout(self):
         # e.g. `jsonpointer /a a.json >&-`: sys.stdout is None
