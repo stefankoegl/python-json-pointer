@@ -38,7 +38,8 @@ Piped and redirected standard input is also read as UTF-8.
 The exit status is 0 if the pointer could be resolved on all files, 1 if it
 could not be resolved on at least one file (the remaining files are still
 processed), 2 on usage errors, such as an invalid pointer or a missing
-file, and 130 if interrupted with Ctrl-C.
+file, 130 if interrupted with Ctrl-C, and (on POSIX) 141 if standard output is
+closed before all results are written (e.g. when piping into ``head``).
 
 By default, invalid JSON or a text decoding error stops processing. With
 ``--continue-on-error``, these errors are reported on standard error with

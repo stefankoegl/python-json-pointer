@@ -3,6 +3,7 @@
 
 import argparse
 import json
+import os
 import sys
 
 import jsonpointer
@@ -36,9 +37,20 @@ parser.add_argument('-v', '--version', action='version',
 def main():
     try:
         ok = resolve_files()
+        # Flush here so that a closed pipe is reported below and not as an
+        # ignored exception when the interpreter flushes stdout at exit.
+        if sys.stdout is not None:
+            sys.stdout.flush()
     except KeyboardInterrupt:
         # Conventional status for termination by SIGINT (128 + 2)
         sys.exit(130)
+    except BrokenPipeError:
+        # The reader went away (e.g. `jsonpointer ... | head`). Point stdout
+        # at devnull so the flush at interpreter exit doesn't fail again, and
+        # use the conventional status for termination by SIGPIPE (128 + 13).
+        devnull = os.open(os.devnull, os.O_WRONLY)
+        os.dup2(devnull, sys.stdout.fileno())
+        sys.exit(141)
 
     if not ok:
         sys.exit(1)
