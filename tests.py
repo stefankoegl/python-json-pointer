@@ -821,6 +821,106 @@ class CommandLineTests(unittest.TestCase):
                 cli['main']()
         self.assertEqual(caught.exception.code, 130)
 
+    @unittest.skipIf(sys.platform == 'win32',
+                     'Windows reports a closed pipe as EINVAL, not EPIPE')
+    def test_closed_stdout_pipe(self):
+        # e.g. `jsonpointer /a big.json | head -c1`: the reader exits early
+        read_fd, write_fd = os.pipe()
+        os.close(read_fd)
+        try:
+            env = dict(os.environ, PYTHONPATH=self.ROOT, PYTHONUTF8='1')
+            env.pop('PYTHONUNBUFFERED', None)
+            proc = subprocess.run([sys.executable, self.SCRIPT, '/a', 'a.json'],
+                                  cwd=self.dir, env=env, stdout=write_fd,
+                                  stderr=subprocess.PIPE, encoding='utf-8')
+        finally:
+            os.close(write_fd)
+        self.assertEqual(proc.stderr, '')
+        self.assertEqual(proc.returncode, 141)
+
+    def _run_closed_pipe(self, *args):
+        read_fd, write_fd = os.pipe()
+        os.close(read_fd)
+        try:
+            env = dict(os.environ, PYTHONPATH=self.ROOT, PYTHONUTF8='1')
+            env.pop('PYTHONUNBUFFERED', None)
+            return subprocess.run([sys.executable, self.SCRIPT] + list(args),
+                                  cwd=self.dir, env=env, stdout=write_fd,
+                                  stderr=subprocess.PIPE, encoding='utf-8')
+        finally:
+            os.close(write_fd)
+
+    @unittest.skipIf(sys.platform == 'win32',
+                     'Windows reports a closed pipe as EINVAL, not EPIPE')
+    def test_closed_stdout_pipe_usage_error(self):
+        # A usage error for a later file keeps its status and message after
+        # output for an earlier file could not be written
+        proc = self._run_closed_pipe('/a', 'a.json', 'missing.json')
+        self.assertIn("can't open 'missing.json'", proc.stderr)
+        self.assertNotIn('BrokenPipeError', proc.stderr)
+        self.assertEqual(proc.returncode, 2)
+
+    @unittest.skipIf(sys.platform == 'win32',
+                     'Windows reports a closed pipe as EINVAL, not EPIPE')
+    def test_closed_stdout_pipe_invalid_json(self):
+        self._write('bad.json', '{"a": }')
+        proc = self._run_closed_pipe('/a', 'a.json', 'bad.json')
+        self.assertIn('JSONDecodeError', proc.stderr)
+        self.assertNotIn('BrokenPipeError', proc.stderr)
+        self.assertEqual(proc.returncode, 1)
+
+    @unittest.skipIf(sys.platform == 'win32',
+                     'Windows reports a closed pipe as EINVAL, not EPIPE')
+    def test_closed_stdout_pipe_help(self):
+        proc = self._run_closed_pipe('--help')
+        self.assertEqual(proc.stderr, '')
+        self.assertEqual(proc.returncode, 141)
+
+    @unittest.skipUnless(os.path.exists('/dev/full'), 'Needs /dev/full')
+    def test_full_stdout(self):
+        # Other write errors are reported by the interpreter as before,
+        # without an additional traceback
+        env = dict(os.environ, PYTHONPATH=self.ROOT, PYTHONUTF8='1')
+        env.pop('PYTHONUNBUFFERED', None)
+        with open('/dev/full', 'w') as full:
+            proc = subprocess.run([sys.executable, self.SCRIPT, '/a', 'a.json'],
+                                  cwd=self.dir, env=env, stdout=full,
+                                  stderr=subprocess.PIPE, encoding='utf-8')
+        self.assertIn('No space left on device', proc.stderr)
+        self.assertNotIn('Traceback', proc.stderr)
+        self.assertEqual(proc.returncode, 120)
+
+    @unittest.skipIf(sys.platform == 'win32',
+                     'Windows reports a closed pipe as EINVAL, not EPIPE')
+    def test_closed_stderr_pipe(self):
+        # A closed stderr is not a closed stdout: results are still written
+        self._write('one.json', '{"a": 1}')
+        self._write('none.json', '{"b": 1}')
+        read_fd, write_fd = os.pipe()
+        os.close(read_fd)
+        try:
+            env = dict(os.environ, PYTHONPATH=self.ROOT, PYTHONUTF8='1')
+            env.pop('PYTHONUNBUFFERED', None)
+            proc = subprocess.run([sys.executable, self.SCRIPT, '/a',
+                                   'one.json', 'none.json', 'one.json'],
+                                  cwd=self.dir, env=env, stdout=subprocess.PIPE,
+                                  stderr=write_fd, encoding='utf-8')
+        finally:
+            os.close(write_fd)
+        self.assertEqual(proc.stdout, '1\n1\n')
+        self.assertEqual(proc.returncode, 1)
+
+    @unittest.skipIf(sys.platform == 'win32', 'Needs os.close() in the child')
+    def test_closed_stdout(self):
+        # e.g. `jsonpointer /a a.json >&-`: sys.stdout is None
+        env = dict(os.environ, PYTHONPATH=self.ROOT, PYTHONUTF8='1')
+        proc = subprocess.run([sys.executable, self.SCRIPT, '/a', 'a.json'],
+                              cwd=self.dir, env=env, stdout=subprocess.DEVNULL,
+                              stderr=subprocess.PIPE, encoding='utf-8',
+                              preexec_fn=lambda: os.close(1))
+        self.assertEqual(proc.stderr, '')
+        self.assertEqual(proc.returncode, 0)
+
     def test_utf8_json_file_without_utf8_mode(self):
         self._write('unicode.json', '{"value": "🚀"}')
         proc = self._run('/value', 'unicode.json', utf8=False)
