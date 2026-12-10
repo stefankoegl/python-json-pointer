@@ -829,11 +829,50 @@ class CommandLineTests(unittest.TestCase):
         os.close(read_fd)
         try:
             env = dict(os.environ, PYTHONPATH=self.ROOT, PYTHONUTF8='1')
+            env.pop('PYTHONUNBUFFERED', None)
             proc = subprocess.run([sys.executable, self.SCRIPT, '/a', 'a.json'],
                                   cwd=self.dir, env=env, stdout=write_fd,
                                   stderr=subprocess.PIPE, encoding='utf-8')
         finally:
             os.close(write_fd)
+        self.assertEqual(proc.stderr, '')
+        self.assertEqual(proc.returncode, 141)
+
+    def _run_closed_pipe(self, *args):
+        read_fd, write_fd = os.pipe()
+        os.close(read_fd)
+        try:
+            env = dict(os.environ, PYTHONPATH=self.ROOT, PYTHONUTF8='1')
+            env.pop('PYTHONUNBUFFERED', None)
+            return subprocess.run([sys.executable, self.SCRIPT] + list(args),
+                                  cwd=self.dir, env=env, stdout=write_fd,
+                                  stderr=subprocess.PIPE, encoding='utf-8')
+        finally:
+            os.close(write_fd)
+
+    @unittest.skipIf(sys.platform == 'win32',
+                     'Windows reports a closed pipe as EINVAL, not EPIPE')
+    def test_closed_stdout_pipe_usage_error(self):
+        # A usage error for a later file keeps its status and message after
+        # output for an earlier file could not be written
+        proc = self._run_closed_pipe('/a', 'a.json', 'missing.json')
+        self.assertIn("can't open 'missing.json'", proc.stderr)
+        self.assertNotIn('BrokenPipeError', proc.stderr)
+        self.assertEqual(proc.returncode, 2)
+
+    @unittest.skipIf(sys.platform == 'win32',
+                     'Windows reports a closed pipe as EINVAL, not EPIPE')
+    def test_closed_stdout_pipe_invalid_json(self):
+        self._write('bad.json', '{"a": }')
+        proc = self._run_closed_pipe('/a', 'a.json', 'bad.json')
+        self.assertIn('JSONDecodeError', proc.stderr)
+        self.assertNotIn('BrokenPipeError', proc.stderr)
+        self.assertEqual(proc.returncode, 1)
+
+    @unittest.skipIf(sys.platform == 'win32',
+                     'Windows reports a closed pipe as EINVAL, not EPIPE')
+    def test_closed_stdout_pipe_help(self):
+        proc = self._run_closed_pipe('--help')
         self.assertEqual(proc.stderr, '')
         self.assertEqual(proc.returncode, 141)
 

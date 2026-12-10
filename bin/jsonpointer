@@ -42,18 +42,43 @@ def main():
         if sys.stdout is not None:
             sys.stdout.flush()
     except KeyboardInterrupt:
+        flush_stdout()
         # Conventional status for termination by SIGINT (128 + 2)
         sys.exit(130)
     except BrokenPipeError:
-        # The reader went away (e.g. `jsonpointer ... | head`). Point stdout
-        # at devnull so the flush at interpreter exit doesn't fail again, and
-        # use the conventional status for termination by SIGPIPE (128 + 13).
-        devnull = os.open(os.devnull, os.O_WRONLY)
-        os.dup2(devnull, sys.stdout.fileno())
+        # The reader went away (e.g. `jsonpointer ... | head`). Use the
+        # conventional status for termination by SIGPIPE (128 + 13).
+        discard_stdout()
         sys.exit(141)
+    except BaseException as e:
+        # Keep the status and message of e.g. a usage error for a later
+        # file; lost --help/--version output counts as a closed pipe.
+        if not flush_stdout() and isinstance(e, SystemExit) and not e.code:
+            sys.exit(141)
+        raise
 
     if not ok:
         sys.exit(1)
+
+
+def discard_stdout():
+    """ Point stdout at devnull so the flush at interpreter exit can't fail """
+    devnull = os.open(os.devnull, os.O_WRONLY)
+    os.dup2(devnull, sys.stdout.fileno())
+
+
+def flush_stdout():
+    """ Flush stdout; return False if pending output was lost to a closed pipe """
+    if sys.stdout is None:
+        return True
+    try:
+        sys.stdout.flush()
+    except BrokenPipeError:
+        discard_stdout()
+        return False
+    except OSError:
+        pass  # left to the interpreter's report at exit
+    return True
 
 
 def open_input(name):
