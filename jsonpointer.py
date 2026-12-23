@@ -49,6 +49,37 @@ _nothing = object()
 # Set to False to suppress potentially large document content from exceptions.
 VERBOSE_EXCEPTIONS = True
 
+# Upper bound on the number of characters of a document that verbose exception
+# messages include. Without a bound, a single failed lookup on a large document
+# builds a message of roughly the document's own size, and repr-ing a deeply
+# nested document can exhaust the recursion limit while formatting the message
+# (raising RecursionError instead of JsonPointerException).
+MAX_VERBOSE_DOC_LENGTH = 256
+
+
+def _format_document(doc, limit=MAX_VERBOSE_DOC_LENGTH):
+    """Returns repr(doc), truncated to limit characters.
+
+    Never raises: repr() is caller-supplied code for custom Mapping types, so
+    it can raise anything at all. A document nested deeply enough to exhaust
+    the recursion limit while being repr-ed is reported by type instead of by
+    content, and any other repr() failure is reported by exception type, so a
+    failed lookup always surfaces as JsonPointerException (which `except
+    JsonPointerException` and `resolve(default=...)` both depend on).
+    """
+    try:
+        text = repr(doc)
+    except RecursionError:
+        return '<%s: nested too deeply to render>' % (type(doc).__name__,)
+    except Exception as exc:
+        return '<%s: repr failed (%s)>' % (type(doc).__name__,
+                                           type(exc).__name__)
+
+    if len(text) > limit:
+        return '%s... (%d characters truncated)' % (text[:limit],
+                                                    len(text) - limit)
+    return text
+
 
 def set_pointer(doc, pointer, value, inplace=True, create=False):
     """Resolves a pointer against doc and sets the value of the target within doc.
@@ -345,7 +376,8 @@ class JsonPointer:
 
         except KeyError:
             if VERBOSE_EXCEPTIONS:
-                raise JsonPointerException("member '%s' not found in %s" % (part, doc))
+                raise JsonPointerException("member '%s' not found in %s" % (
+                    part, _format_document(doc)))
             else:
                 raise JsonPointerException("member '%s' not found" % (part,))
 
