@@ -876,6 +876,17 @@ class CommandLineTests(unittest.TestCase):
                 self.assertEqual(proc.returncode, 0, proc.stderr)
                 self.assertEqual(proc.stdout, '"expected"\n')
 
+    def test_pointer_file_preserves_embedded_line_breaks(self):
+        keys = {'a\rb': 1, 'a\r\nb': 2, 'a\nb': 3}
+        self._write('keys.json', json.dumps(keys))
+        for key, value in keys.items():
+            with self.subTest(key=key):
+                with open(os.path.join(self.dir, 'key.txt'), 'wb') as f:
+                    f.write(('/' + key + '\r\n').encode('utf-8'))
+                proc = self._run('-f', 'key.txt', 'keys.json')
+                self.assertEqual(proc.returncode, 0, proc.stderr)
+                self.assertEqual(json.loads(proc.stdout), value)
+
     def test_pointer_file_single_file(self):
         proc = self._run('-f', 'ptr.txt', 'a.json')
         self.assertEqual(proc.returncode, 0, proc.stderr)

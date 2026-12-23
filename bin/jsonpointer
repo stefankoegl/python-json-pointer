@@ -44,7 +44,7 @@ def main():
         sys.exit(1)
 
 
-def open_input(name):
+def open_input(name, *, newline=None):
     """ Open a UTF-8 input file, or return stdin for "-"
 
     Exits with a usage error if the file cannot be opened. """
@@ -52,7 +52,7 @@ def open_input(name):
         return sys.stdin
 
     try:
-        return open(name, encoding='utf-8')
+        return open(name, encoding='utf-8', newline=newline)
     except OSError as e:
         parser.error("can't open '%s': %s" % (name, e))
 
@@ -80,7 +80,7 @@ def parse_pointer(args):
         else:
             # Strip only the trailing line ending; other whitespace may be
             # part of a member name.
-            pointer_file = open_input(args.pointer_file)
+            pointer_file = open_input(args.pointer_file, newline='')
             try:
                 ptr = read_input(pointer_file).rstrip("\r\n")
             except UnicodeDecodeError as e:
