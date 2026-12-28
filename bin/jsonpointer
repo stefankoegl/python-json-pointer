@@ -71,10 +71,14 @@ def parse_pointer(args):
     actually the first file. """
     files = args.FILE
 
-    if args.pointer is not None or args.pointer_file is not None:
-        if args.POINTER is not None:
-            files = [args.POINTER] + files
+    explicit = args.pointer is not None or args.pointer_file is not None
+    if explicit and args.POINTER is not None:
+        files = [args.POINTER] + files
 
+    if files.count('-') + (args.pointer_file == '-') > 1:
+        parser.error('standard input can only be read once')
+
+    if explicit:
         if args.pointer is not None:
             ptr = args.pointer
         else:
