@@ -799,6 +799,16 @@ class CommandLineTests(unittest.TestCase):
             '--continue-on-error', '/a', os.path.join(self.dir, 'invalid.json'),
             os.path.join(self.dir, 'a.json')))
 
+    def test_rejects_multiple_uses_of_stdin_before_reading(self):
+        for args in (('-f', '-', 'a.json', '-'), ('/a', 'a.json', '-', '-'),
+                     ('-p', '/a', '-', 'a.json', '-')):
+            with self.subTest(args=args):
+                proc = self._run(*args)
+                self.assertEqual(proc.returncode, 2, proc.stderr)
+                self.assertEqual(proc.stdout, '')
+                self.assertIn('standard input', proc.stderr)
+                self.assertNotIn('Traceback', proc.stderr)
+
     def test_keeps_stdin_open(self):
         cli = runpy.run_path(self.SCRIPT)
         for args, content in ((['/a', '-'], '{"a": 1}'),
