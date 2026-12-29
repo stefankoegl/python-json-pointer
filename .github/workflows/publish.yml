@@ -22,9 +22,18 @@
 # Releasing:
 #
 #   Bump __version__ in jsonpointer.py, commit, tag, push the tag, and publish
-#   a GitHub release for that tag. The workflow builds the sdist and wheel and
+#   a GitHub release for that tag. The tag must be "v" followed by __version__,
+#   otherwise the build fails. The workflow builds the sdist and wheel and
 #   uploads them to PyPI. Running the workflow manually ("Run workflow") uploads
 #   to TestPyPI instead.
+#
+# Provenance:
+#
+#   Uploads carry PyPI publish attestations (PEP 740), shown on the file pages
+#   on PyPI. Releases also get a SLSA build provenance attestation on GitHub,
+#   which can be checked for a downloaded file with:
+#
+#     gh attestation verify <file> --repo stefankoegl/python-json-pointer
 
 name: Publish to PyPI
 
@@ -40,10 +49,21 @@ jobs:
     permissions:
       contents: read
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Check that the release tag matches __version__
+        if: github.event_name == 'release'
+        env:
+          TAG: ${{ github.event.release.tag_name }}
+        run: |
+          version=$(sed -n "s/^__version__ = '\(.*\)'$/\1/p" jsonpointer.py)
+          if [ "$TAG" != "v$version" ]; then
+            echo "::error::Release tag '$TAG' does not match __version__ '$version' (expected 'v$version')"
+            exit 1
+          fi
 
       - name: Set up Python
-        uses: actions/setup-python@v7
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: "3.13"
 
@@ -58,10 +78,29 @@ jobs:
       - name: Check distributions
         run: twine check --strict dist/*
 
-      - uses: actions/upload-artifact@v7
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: dist
           path: dist/
+
+  attest:
+    name: Attest build provenance
+    if: github.event_name == 'release'
+    needs: [build]
+    runs-on: ubuntu-latest
+    permissions:
+      id-token: write
+      attestations: write
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: dist
+          path: dist/
+
+      - name: Generate SLSA build provenance
+        uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
+        with:
+          subject-path: dist/*
 
   publish-pypi:
     name: Publish to PyPI
@@ -74,13 +113,15 @@ jobs:
     permissions:
       id-token: write
     steps:
-      - uses: actions/download-artifact@v8
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: dist
           path: dist/
 
       - name: Publish to PyPI
         uses: pypa/gh-action-pypi-publish@7245906fb61fa33a13554f9d5fb856fe61758086 # v1.14.3
+        with:
+          attestations: true
 
   publish-testpypi:
     name: Publish to TestPyPI
@@ -93,7 +134,7 @@ jobs:
     permissions:
       id-token: write
     steps:
-      - uses: actions/download-artifact@v8
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: dist
           path: dist/
@@ -102,3 +143,4 @@ jobs:
         uses: pypa/gh-action-pypi-publish@7245906fb61fa33a13554f9d5fb856fe61758086 # v1.14.3
         with:
           repository-url: https://test.pypi.org/legacy/
+          attestations: true
