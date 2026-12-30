@@ -82,7 +82,11 @@ def parse_pointer(args):
             # part of a member name.
             pointer_file = open_input(args.pointer_file, newline='')
             try:
-                ptr = read_input(pointer_file).rstrip("\r\n")
+                ptr = read_input(pointer_file)
+                if ptr.endswith('\r\n'):
+                    ptr = ptr[:-2]
+                elif ptr.endswith(('\r', '\n')):
+                    ptr = ptr[:-1]
             except UnicodeDecodeError as e:
                 parser.error('could not decode pointer file: %s' % e)
             finally:
