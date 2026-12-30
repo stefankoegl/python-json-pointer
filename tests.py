@@ -887,6 +887,19 @@ class CommandLineTests(unittest.TestCase):
                 self.assertEqual(proc.returncode, 0, proc.stderr)
                 self.assertEqual(json.loads(proc.stdout), value)
 
+    def test_pointer_file_preserves_trailing_line_breaks(self):
+        keys = {'a': 0, 'a\n': 1, 'a\r': 2, 'a\r\n': 3, 'a\n\n': 4}
+        self._write('keys.json', json.dumps(keys))
+        for key, newline in (('a\n', '\n'), ('a\r', '\r'),
+                             ('a\r', '\r\n'), ('a\r\n', '\r\n'),
+                             ('a\n\n', '\r')):
+            with self.subTest(key=key, newline=newline):
+                with open(os.path.join(self.dir, 'key.txt'), 'wb') as f:
+                    f.write(('/' + key + newline).encode('utf-8'))
+                proc = self._run('-f', 'key.txt', 'keys.json')
+                self.assertEqual(proc.returncode, 0, proc.stderr)
+                self.assertEqual(json.loads(proc.stdout), keys[key])
+
     def test_pointer_file_single_file(self):
         proc = self._run('-f', 'ptr.txt', 'a.json')
         self.assertEqual(proc.returncode, 0, proc.stderr)

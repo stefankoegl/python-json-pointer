@@ -29,7 +29,9 @@ The program has the following usage ::
       -v, --version         show program's version number and exit
 
 The pointer can be passed as the first positional argument, with ``-p``, or
-read from a file with ``-f``.
+read from a file with ``-f``. When reading a pointer from a file, at most
+one trailing line ending (LF, CRLF, or CR) is removed. Any preceding line
+breaks remain part of the pointer's member name.
 
 JSON input files and pointer files are read as UTF-8.
 Use ``-`` to read a JSON document or a pointer from standard input.
