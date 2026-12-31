@@ -403,6 +403,37 @@ class LargeIndexTests(unittest.TestCase):
         self.assertEqual(doc, {self.token: 'new'})
 
 
+class GetPartOverrideTests(unittest.TestCase):
+
+    class NamespacedPointer(JsonPointer):
+        @classmethod
+        def get_part(cls, doc, part):
+            if isinstance(doc, dict):
+                return 'app:' + part
+            return super().get_part(doc, part)
+
+    def test_resolve_and_to_last(self):
+        doc = {'settings': {'name': 'plain'}, 'app:settings': {'app:name': 'scoped'}}
+        ptr = self.NamespacedPointer('/settings/name')
+        self.assertEqual(ptr.resolve(doc), 'scoped')
+        self.assertEqual(ptr.to_last(doc), (doc['app:settings'], 'app:name'))
+
+    def test_set_existing_member(self):
+        doc = {'settings': {'name': 'plain'}, 'app:settings': {'app:name': 'scoped'}}
+        ptr = self.NamespacedPointer('/settings/name')
+        for create in (False, True):
+            with self.subTest(create=create):
+                result = ptr.set(doc, 'updated', create=create, inplace=False)
+                self.assertEqual(result, {'settings': {'name': 'plain'},
+                                          'app:settings': {'app:name': 'updated'}})
+
+    def test_create_missing_members(self):
+        ptr = self.NamespacedPointer('/items/0/name')
+        doc = ptr.set({'app:items': []}, 'new', create=True)
+        self.assertEqual(doc, {'app:items': [{'app:name': 'new'}]})
+        self.assertEqual(ptr.resolve(doc), 'new')
+
+
 class ToLastTests(unittest.TestCase):
 
     def test_empty_path(self):

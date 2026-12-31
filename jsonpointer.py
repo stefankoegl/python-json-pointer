@@ -186,7 +186,7 @@ class JsonPointer:
         for part in self.parts[:-1]:
             doc = self.walk(doc, part)
 
-        return doc, JsonPointer.get_part(doc, self.parts[-1])
+        return doc, self.get_part(doc, self.parts[-1])
 
     def resolve(self, doc, default=_nothing):
         """Resolves the pointer against doc and returns the referenced object"""
@@ -221,18 +221,19 @@ class JsonPointer:
 
         if create:
             parent = doc
-            for i, part in enumerate(self.parts[:-1]):
-                part = self._get_create_part(parent, part)
+            for i, token in enumerate(self.parts[:-1]):
+                part = self._get_create_part(parent, token)
                 if self._is_missing(parent, part):
                     # Everything below this point is new, so build the
                     # missing structure detached and attach it in one step.
                     # This leaves doc unchanged if anything goes wrong.
                     child = value
                     for missing in reversed(self.parts[i + 1:]):
-                        child = {missing: child}
+                        child = {self.get_part({}, missing): child}
                     self._set_child(parent, part, child)
                     return doc
-                parent = self.walk(parent, part)
+                # walk calls get_part itself, so pass the original token.
+                parent = self.walk(parent, token)
             part = self._get_create_part(parent, self.parts[-1])
         else:
             (parent, part) = self.to_last(doc)
@@ -321,7 +322,7 @@ class JsonPointer:
     def walk(self, doc, part):
         """ Walks one step in doc and returns the referenced part """
 
-        part = JsonPointer.get_part(doc, part)
+        part = self.get_part(doc, part)
 
         if isinstance(doc, Sequence):
             if part == '-':
