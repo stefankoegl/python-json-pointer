@@ -58,10 +58,12 @@ def open_input(name, *, newline=None):
 
 
 def read_input(stream):
-    """Decode redirected stdin using the same encoding as named files."""
+    """Read UTF-8 text with an optional byte order mark from files or stdin."""
     if stream is sys.stdin and not stream.isatty() and hasattr(stream, 'buffer'):
-        return stream.buffer.read().decode('utf-8')
-    return stream.read()
+        text = stream.buffer.read().decode('utf-8')
+    else:
+        text = stream.read()
+    return text.removeprefix('\ufeff')
 
 
 def parse_pointer(args):

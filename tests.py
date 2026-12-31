@@ -836,13 +836,23 @@ class CommandLineTests(unittest.TestCase):
         self.assertEqual(json.loads(proc.stdout), 'expected')
         self.assertEqual(proc.stderr, '')
 
+    def test_utf8_bom_in_pointer_and_json_files(self):
+        self._write('bom.json', '\ufeff{"\ufeffkey": "\ufeffvalue"}')
+        self._write('bom.txt', '\ufeff/\ufeffkey\n')
+        proc = self._run('-f', 'bom.txt', 'bom.json')
+        self.assertEqual(proc.returncode, 0, proc.stderr)
+        self.assertEqual(json.loads(proc.stdout), '\ufeffvalue')
+        self.assertEqual(proc.stderr, '')
+
     def test_utf8_piped_input_with_legacy_stdio_encoding(self):
         self._write('unicode.json', json.dumps({'ä': 'expected', 'Ã¤': 'wrong'}))
         env = dict(os.environ, PYTHONPATH=self.ROOT, PYTHONUTF8='0',
                    PYTHONIOENCODING='cp1252')
         for args, stdin in ((['/ä', '-'], '{"ä": "expected"}'),
-                            (['-f', '-', 'unicode.json'], '/ä\n')):
-            with self.subTest(args=args):
+                            (['/ä', '-'], '\ufeff{"ä": "expected"}'),
+                            (['-f', '-', 'unicode.json'], '/ä\n'),
+                            (['-f', '-', 'unicode.json'], '\ufeff/ä\n')):
+            with self.subTest(args=args, stdin=stdin):
                 proc = subprocess.run([sys.executable, self.SCRIPT] + args,
                                       cwd=self.dir, env=env, capture_output=True,
                                       input=stdin.encode('utf-8'))

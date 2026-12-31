@@ -34,6 +34,8 @@ read from a file with ``-f``.
 JSON input files and pointer files are read as UTF-8.
 Use ``-`` to read a JSON document or a pointer from standard input.
 Piped and redirected standard input is also read as UTF-8.
+An optional UTF-8 byte order mark at the start of a JSON document or
+pointer read from a file or standard input is ignored.
 
 The exit status is 0 if the pointer could be resolved on all files, 1 if it
 could not be resolved on at least one file (the remaining files are still
